@@ -219,6 +219,11 @@ stop lab126_gui >/dev/null 2>&1 || stop framework >/dev/null 2>&1
 sleep 3
 eips -c >/dev/null 2>&1
 log "Starter (batteri $(battery) %)"
+# Still klokka før første planlegging, ellers kan en feil klokke gi feil modus.
+if wifi_on; then
+  if sync_clock; then log "Klokka stilt fra nett"; else log "Klarte ikke å stille klokka"; fi
+  wifi_off
+fi
 LAST_FETCH=0
 
 while true; do
