@@ -66,10 +66,12 @@ now_sod() {
 # ------------------------------------------------------------------ maskinvare
 wifi_on() {
   lipc-set-prop com.lab126.cmd wirelessEnable 1 2>/dev/null
+  lipc-set-prop com.lab126.wifid enable 1 2>/dev/null
   i=0
-  while [ $i -lt 45 ]; do
+  while [ $i -lt 90 ]; do
     state=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null)
     if [ "$state" = "CONNECTED" ] && ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1; then
+      [ $i -gt 5 ] && log "Wi-Fi oppe etter ${i}s"
       return 0
     fi
     sleep 1; i=$(( i + 1 ))
@@ -104,7 +106,6 @@ fetch_dashboard() {
     if head -c 4 "$CACHE/new.png" | grep -q PNG; then
       mv "$CACHE/new.png" "$CACHE/dash.png"
       log "Hentet dashboard"
-      wifi_off
       return 0
     fi
     log "Nedlastet fil er ikke PNG"
@@ -112,7 +113,6 @@ fetch_dashboard() {
     log "Nedlasting feilet"
   fi
   rm -f "$CACHE/new.png"
-  wifi_off
   return 1
 }
 
@@ -205,8 +205,14 @@ sleep_until() {
     fails=0
     if [ -n "$alarm" ] && [ "$left" -gt 5 ]; then
       # Alarmen har ikke gått: noe annet vekket Kindle-en.
-      if [ "$(charging)" != "$ch0" ]; then
-        log "Vekket av lader (lading=$(charging)); sover videre"
+      ch1=$(charging)
+      if [ "$ch1" != "$ch0" ]; then
+        if [ "$ch1" = 1 ]; then
+          log "Kabel satt i (lader eller datamaskin): avslutter dashboardet"
+          echo 0 > "$rtc/wakealarm"
+          return 1
+        fi
+        log "Kabel tatt ut; sover videre"
         continue
       fi
       log "Vekket av av/på-knappen (${left}s før alarm)"
@@ -220,18 +226,16 @@ sleep_until() {
 
 # ------------------------------------------------------------------ hovedløkke
 echo $$ > "$DIR/cache/dash.pid"
-# Slå av Kindle-grensesnittet og skjermspareren mens dashboardet kjører.
+log "Starter (batteri $(battery) %)"
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
+# Koble til Wi-Fi, still klokka og hent dashboardet mens Kindle-grensesnittet
+# fortsatt kjører: da kobler Kindle-en seg til nettet på vanlig måte.
+LAST_FETCH=0
+if fetch_dashboard; then LAST_FETCH=$(date +%s); fi
+# Slå så av Kindle-grensesnittet mens dashboardet kjører.
 stop lab126_gui >/dev/null 2>&1 || stop framework >/dev/null 2>&1
 sleep 3
 eips -c >/dev/null 2>&1
-log "Starter (batteri $(battery) %)"
-# Still klokka før første planlegging, ellers kan en feil klokke gi feil modus.
-if wifi_on; then
-  if sync_clock; then log "Klokka stilt fra nett"; else log "Klarte ikke å stille klokka"; fi
-  wifi_off
-fi
-LAST_FETCH=0
 
 while true; do
   sod=$(now_sod)
