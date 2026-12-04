@@ -95,7 +95,8 @@ def fetch_news(feeds: list[str], count: int) -> list[str]:
             r = requests.get(url, headers={"User-Agent": UA}, timeout=20)
             r.raise_for_status()
             f = feedparser.parse(r.content)
-            per_feed.append([e.title.strip() for e in f.entries if getattr(e, "title", "").strip()])
+            clean = lambda t: re.sub(r"[\u00ad\u200b\u200c\u200d\u2060\ufeff]", "", t).strip()
+            per_feed.append([clean(e.title) for e in f.entries if clean(getattr(e, "title", ""))])
         except Exception as e:  # noqa: BLE001
             print(f"[nyheter] {url} feilet: {e}", file=sys.stderr)
     # Fletter feedene annenhver, så flere kilder blir blandet.
