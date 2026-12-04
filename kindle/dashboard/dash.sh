@@ -66,7 +66,6 @@ now_sod() {
 # ------------------------------------------------------------------ maskinvare
 wifi_on() {
   lipc-set-prop com.lab126.cmd wirelessEnable 1 2>/dev/null
-  lipc-set-prop com.lab126.wifid enable 1 2>/dev/null
   i=0
   while [ $i -lt 90 ]; do
     state=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null)
