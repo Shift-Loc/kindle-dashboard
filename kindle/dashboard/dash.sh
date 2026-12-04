@@ -187,11 +187,18 @@ sleep_until() {
     echo "+$remaining" > "$rtc/wakealarm"
     sync
     t0=$(date +%s)
-    echo mem > /sys/power/state 2>>"$LOG"
+    err=$( { echo mem > /sys/power/state; } 2>&1 )
     t1=$(date +%s)
     alarm=$(cat "$rtc/wakealarm" 2>/dev/null)
     left=$(( target_epoch - t1 ))
     if [ $(( t1 - t0 )) -lt 2 ] && [ "$left" -gt 5 ]; then
+      # Dvale nektet mens kabelen står i: koblet til en datamaskin (en lader hindrer ikke dvale).
+      if echo "$err" | grep -qi busy && [ "$(charging)" = 1 ]; then
+        log "Koblet til datamaskin (USB): avslutter dashboardet"
+        echo 0 > "$rtc/wakealarm"
+        return 1
+      fi
+      [ -n "$err" ] && log "Dvale feilet: $err"
       # Kom tilbake med en gang; prøv igjen litt senere.
       fails=$(( fails + 1 )); sleep 2; continue
     fi
@@ -233,7 +240,7 @@ while true; do
   target=$(( now + NEXT - sod ))
 
   if [ "$MODE" = dash ]; then
-    if [ $(( now - LAST_FETCH )) -ge 1200 ] || [ ! -f "$CACHE/dash.png" ]; then
+    if [ $(( now - LAST_FETCH )) -ge 300 ] || [ ! -f "$CACHE/dash.png" ]; then
       fetch_dashboard && LAST_FETCH=$(date +%s)
       # Klokka kan ha blitt stilt; planlegg på nytt.
       sod=$(now_sod); plan $(( sod + 20 )); now=$(date +%s); target=$(( now + NEXT - sod ))
