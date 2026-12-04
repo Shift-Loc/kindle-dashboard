@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "name": "Dashboard",
+      "priority": -990,
+      "items": [
+        { "name": "Start dashboard", "priority": 1, "action": "/bin/sh", "params": "/mnt/us/dashboard/start.sh", "exitmenu": true, "status": false },
+        { "name": "Stopp dashboard", "priority": 2, "action": "/bin/sh", "params": "/mnt/us/dashboard/stop.sh", "exitmenu": true, "status": false },
+        { "name": "Systemsjekk", "priority": 3, "action": "/bin/sh", "params": "/mnt/us/dashboard/systemsjekk.sh", "exitmenu": false, "status": false, "internal": "status Systemsjekk kjorer ..." }
+      ]
+    }
+  ]
+}

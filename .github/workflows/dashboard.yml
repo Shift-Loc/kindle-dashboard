@@ -1,0 +1,70 @@
+name: Kindle-dashboard
+
+on:
+  schedule:
+    # UTC. Kjører hvert 15. minutt fra 06:00 til 19:45 UTC, som dekker 08-20 norsk tid
+    # både vinter og sommer. GitHub starter planlagte kjøringer ofte noen minutter for sent.
+    - cron: "*/15 6-19 * * *"
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write   # brukes bare til å holde den planlagte kjøringen aktiv
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Lag dashboard-bilde
+        env:
+          CAL_ICS_URLS: ${{ secrets.CAL_ICS_URLS }}
+          DASH_TOKEN: ${{ secrets.DASH_TOKEN }}
+          DASH_SIZE: ${{ vars.DASH_SIZE }}
+          NEWS_FEEDS: ${{ vars.NEWS_FEEDS }}
+          NEWS_COUNT: ${{ vars.NEWS_COUNT }}
+        run: |
+          if [ -z "$DASH_TOKEN" ]; then
+            echo "::error::Mangler secret DASH_TOKEN (se README)"; exit 1
+          fi
+          [ -n "$DASH_SIZE" ] || export DASH_SIZE=600x800
+          mkdir -p site
+          DASH_OUT="site/${DASH_TOKEN}.png" python dashboard/generate.py
+          touch site/.nojekyll
+          # Tom forside, så bildet bare kan hentes av den som kjenner adressen.
+          echo '<!doctype html><title>.</title>' > site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # GitHub slår av planlagte kjøringer i repoer uten aktivitet på 60 dager.
+      # Dette kallet holder workflowen påslått.
+      - name: Hold planlagt kjøring aktiv
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/dashboard.yml/enable"
