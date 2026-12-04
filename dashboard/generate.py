@@ -113,6 +113,7 @@ def fetch_calendar(urls: list[str], ics_file: str | None, now: dt.datetime, days
     import recurring_ical_events
 
     sources: list[bytes] = []
+    failed = 0
     for u in urls:
         u = re.sub(r"^webcal://", "https://", u)
         try:
@@ -120,11 +121,14 @@ def fetch_calendar(urls: list[str], ics_file: str | None, now: dt.datetime, days
             r.raise_for_status()
             sources.append(r.content)
         except Exception as e:  # noqa: BLE001
+            failed += 1
             print(f"[kalender] en kalender feilet: {type(e).__name__}", file=sys.stderr)
     if ics_file:
         sources.append(Path(ics_file).read_bytes())
     if not urls and not ics_file:
         return None
+    if urls and failed == len(urls) and not ics_file:
+        return "feil"  # type: ignore[return-value]
 
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + dt.timedelta(days=days)
@@ -522,6 +526,8 @@ def render(now: dt.datetime, weather: dict | None, sun, events: list[dict] | Non
     cal_bottom = news_top - 26
     if events is None:
         c.text(M, y + 4, "Ingen kalender koblet til ennå.", "Inter-Regular", 28, fill=MID)
+    elif events == "feil":
+        c.text(M, y + 4, "Fikk ikke hentet kalenderen.", "Inter-Regular", 28, fill=MID)
     elif not events:
         c.text(M, y + 4, "Ingen avtaler de neste 7 dagene.", "Inter-Regular", 28, fill=MID)
     else:
@@ -594,7 +600,8 @@ def main() -> int:
     out = Path(os.environ.get("DASH_OUT", "dash.png"))
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)
-    print(f"Lagret {out} ({img.width}x{img.height})")
+    n_ev = "ingen kalender" if events is None else ("feil" if events == "feil" else f"{len(events)} hendelser")
+    print(f"Lagret {out} ({img.width}x{img.height}); kalender: {n_ev}; nyheter: {len(news)}; vær: {'ok' if weather else 'feil'}")
     return 0
 
 
