@@ -10,7 +10,8 @@ Miljøvariabler (alle valgfrie):
   CAL_ICS_URLS   En eller flere hemmelige iCal-adresser, skilt med mellomrom eller komma.
   CAL_ICS_FILE   Lokal .ics-fil (brukes til forhåndsvisning/testing).
   NEWS_FEEDS     RSS-adresser skilt med mellomrom eller komma. Standard NRK toppsaker.
-  NEWS_COUNT     Antall overskrifter. Standard 5.
+  NEWS_COUNT     Høyeste antall overskrifter. Standard 12; så mange som får plass vises.
+  NEWS_MIN       Minste antall overskrifter, også når kalenderen er full. Standard 3.
   DASH_OUT       Filnavn for bildet. Standard dash.png.
   DASH_ROTATE    0 eller 90/270 hvis Kindle viser bildet liggende.
 """
@@ -513,12 +514,34 @@ def render(now: dt.datetime, weather: dict | None, sun, events: list[dict] | Non
     foot_y = H - 46
     c.text(M, foot_y, "Vær: MET Norway / Yr  ·  Nyheter: NRK", "Inter-Regular", 18, fill=MID)
 
+    # Plassfordeling: kalenderen får det den trenger, nyhetene fyller resten
+    # (men alltid minst NEWS_MIN overskrifter).
+    news_size, lh, row_h = 27, 36, 41
+    news_min = int(os.environ.get("NEWS_MIN") or 3)
+    all_news = [c.wrap(t, "Inter-Medium", news_size, W - 2 * M - 30, 1 if c.small else 2) for t in news]
+    item_h = [len(l) * lh + 14 for l in all_news]
+
+    if events and events != "feil":
+        cal_body, cur = 0, None
+        for ev in events:
+            cal_body += row_h + (10 if cur is not None and ev["day"] != cur else 0)
+            cur = ev["day"]
+    else:
+        cal_body = 44
+    cal_need = 38 + cal_body + 26                  # tittel + innhold + luft før nyhetene
+    space = (foot_y - 18) - y                       # fra kalenderens topp til bunnteksten
+    news_head = 38 + 6
+    min_items = min(news_min, len(all_news))
+    news_min_h = news_head + sum(item_h[:min_items])
+    news_space = max(space - cal_need, news_min_h)  # kalenderen må vike for minimum
     news_lines: list[list[str]] = []
-    news_size = 27
-    for t in news:
-        news_lines.append(c.wrap(t, "Inter-Medium", news_size, W - 2 * M - 30, 1 if c.small else 2))
-    lh = 36
-    news_h = 38 + sum(len(l) * lh + 14 for l in news_lines)
+    used = news_head
+    for lines, hh in zip(all_news, item_h):
+        if used + hh > news_space and len(news_lines) >= min_items:
+            break
+        news_lines.append(lines)
+        used += hh
+    news_h = used - 6
     news_top = foot_y - 18 - news_h
 
     # Kalender i plassen som er igjen
@@ -592,9 +615,9 @@ def main() -> int:
     weather = parse_weather(raw, now) if raw else None
     sun = fetch_sun(lat, lon, now.date())
     events = fetch_calendar(env_list("CAL_ICS_URLS"), os.environ.get("CAL_ICS_FILE"), now)
-    default_count = "3" if w <= 600 else "5"
+    # Henter flere overskrifter enn det er plass til; tegningen bruker så mange som får plass.
     news = fetch_news(env_list("NEWS_FEEDS", "https://www.nrk.no/toppsaker.rss"),
-                      int(os.environ.get("NEWS_COUNT") or default_count))
+                      int(os.environ.get("NEWS_COUNT") or 12))
 
     img = render(now, weather, sun, events, news, (w, h), place)
     out = Path(os.environ.get("DASH_OUT", "dash.png"))
