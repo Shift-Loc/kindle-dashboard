@@ -2,9 +2,9 @@ name: Kindle-dashboard
 
 on:
   schedule:
-    # UTC. Kjører hvert 15. minutt fra 06:00 til 19:45 UTC, som dekker 08-20 norsk tid
-    # både vinter og sommer. GitHub starter planlagte kjøringer ofte noen minutter for sent.
-    - cron: "*/15 6-19 * * *"
+    # UTC. Kjører ved :19 og :49 fra 06 til 19 UTC (07-20 norsk vintertid), rett før
+    # Kindle-en henter ved :30 og :00. Unngår hel time, når GitHub er mest belastet.
+    - cron: "19,49 6-19 * * *"
   workflow_dispatch: {}
   push:
     branches: [main]
