@@ -1,5 +1,7 @@
 # Kindle-dashboard for Holmefjord
 
+**Nå:** bildet lages av Vercel i det øyeblikket Kindle-en henter det (`api/dash.py`, adresse `https://<prosjekt>.vercel.app/api/dash?token=DASH_TOKEN`). Innstillingene `DASH_TOKEN` og `CAL_ICS_URLS` ligger som Environment Variables i Vercel. GitHub Actions-oppsettet under er beholdt som reserve.
+
 Gjør en gammel Kindle om til en tavle med dato, kalender, værvarsel fra Yr og overskrifter fra NRK.
 
 Oppsettet har to deler:

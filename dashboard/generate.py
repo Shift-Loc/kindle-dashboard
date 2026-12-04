@@ -602,11 +602,12 @@ def render(now: dt.datetime, weather: dict | None, sun, events: list[dict] | Non
     return c.finish(int(os.environ.get("DASH_ROTATE", "0")))
 
 
-def main() -> int:
-    w, h = (int(v) for v in os.environ.get("DASH_SIZE", "1072x1448").lower().split("x"))
-    lat = float(os.environ.get("DASH_LAT", "60.289"))
-    lon = float(os.environ.get("DASH_LON", "5.669"))
-    place = os.environ.get("DASH_PLACE", "Holmefjord")
+def build_image():
+    """Henter alle data og tegner dashboardet. Returnerer (bilde, oppsummering)."""
+    w, h = (int(v) for v in (os.environ.get("DASH_SIZE") or "600x800").lower().split("x"))
+    lat = float(os.environ.get("DASH_LAT") or "60.289")
+    lon = float(os.environ.get("DASH_LON") or "5.669")
+    place = os.environ.get("DASH_PLACE") or "Holmefjord"
     now = dt.datetime.now(TZ)
     if os.environ.get("DASH_NOW"):
         now = dt.datetime.fromisoformat(os.environ["DASH_NOW"]).astimezone(TZ)
@@ -620,11 +621,17 @@ def main() -> int:
                       int(os.environ.get("NEWS_COUNT") or 12))
 
     img = render(now, weather, sun, events, news, (w, h), place)
+    n_ev = "ingen kalender" if events is None else ("feil" if events == "feil" else f"{len(events)} hendelser")
+    summary = f"{img.width}x{img.height}; kalender: {n_ev}; nyheter: {len(news)}; vær: {'ok' if weather else 'feil'}"
+    return img, summary
+
+
+def main() -> int:
+    img, summary = build_image()
     out = Path(os.environ.get("DASH_OUT", "dash.png"))
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)
-    n_ev = "ingen kalender" if events is None else ("feil" if events == "feil" else f"{len(events)} hendelser")
-    print(f"Lagret {out} ({img.width}x{img.height}); kalender: {n_ev}; nyheter: {len(news)}; vær: {'ok' if weather else 'feil'}")
+    print(f"Lagret {out} ({summary})")
     return 0
 
 

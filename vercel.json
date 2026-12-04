@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/dash.py": {
+      "includeFiles": "dashboard/**",
+      "maxDuration": 30
+    }
+  }
+}
