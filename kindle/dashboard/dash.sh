@@ -64,19 +64,54 @@ now_sod() {
 }
 
 # ------------------------------------------------------------------ maskinvare
-wifi_on() {
-  lipc-set-prop com.lab126.cmd wirelessEnable 1 2>/dev/null
+wifi_wait() {
+  # Vent opptil $1 sekunder på Wi-Fi med nettforbindelse.
   i=0
-  while [ $i -lt 90 ]; do
+  while [ $i -lt "$1" ]; do
     state=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null)
     if [ "$state" = "CONNECTED" ] && ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1; then
-      [ $i -gt 5 ] && log "Wi-Fi oppe etter ${i}s"
+      WIFI_SECS=$i
       return 0
     fi
     sleep 1; i=$(( i + 1 ))
   done
+  return 1
+}
+
+GUI_STARTED=0
+wifi_on() {
+  lipc-set-prop com.lab126.cmd wirelessEnable 1 2>/dev/null
+  if wifi_wait 45; then
+    [ "$WIFI_SECS" -gt 5 ] && log "Wi-Fi oppe etter ${WIFI_SECS}s"
+    return 0
+  fi
+  log "Wi-Fi ikke oppe etter 45s (cmState=$state); ber om ny tilkobling"
+  # 1) Be wpa_supplicant koble til på nytt.
+  if command -v wpa_cli >/dev/null 2>&1; then
+    wpa_cli -i wlan0 reassociate >/dev/null 2>&1 || wpa_cli reassociate >/dev/null 2>&1
+    if wifi_wait 30; then log "Wi-Fi oppe etter ny tilkobling"; return 0; fi
+    log "Ny tilkobling hjalp ikke (cmState=$state)"
+  fi
+  # 2) Start Kindle-grensesnittet kort: da kobler Kindle-en seg til som normalt.
+  if [ "$GUI_STARTED" = 0 ] && [ -n "$GUI_STOPPED" ]; then
+    log "Starter Kindle-grensesnittet midlertidig for Wi-Fi"
+    start lab126_gui >/dev/null 2>&1 || start framework >/dev/null 2>&1
+    GUI_STARTED=1
+    if wifi_wait 120; then log "Wi-Fi oppe via grensesnittet etter ${WIFI_SECS}s"; return 0; fi
+  fi
   log "Wi-Fi kom ikke opp (cmState=$state)"
   return 1
+}
+
+# Stopp grensesnittet igjen hvis wifi_on måtte starte det.
+gui_restore() {
+  if [ "$GUI_STARTED" = 1 ]; then
+    stop lab126_gui >/dev/null 2>&1 || stop framework >/dev/null 2>&1
+    sleep 3
+    eips -c >/dev/null 2>&1
+    GUI_STARTED=0
+    LAST_MODE=""   # tving full oppfrisking av neste bilde
+  fi
 }
 
 wifi_off() { lipc-set-prop com.lab126.cmd wirelessEnable 0 2>/dev/null; }
@@ -233,6 +268,7 @@ LAST_FETCH=0
 if fetch_dashboard; then LAST_FETCH=$(date +%s); fi
 # Slå så av Kindle-grensesnittet mens dashboardet kjører.
 stop lab126_gui >/dev/null 2>&1 || stop framework >/dev/null 2>&1
+GUI_STOPPED=1
 sleep 3
 eips -c >/dev/null 2>&1
 
@@ -245,6 +281,7 @@ while true; do
   if [ "$MODE" = dash ]; then
     if [ $(( now - LAST_FETCH )) -ge 300 ] || [ ! -f "$CACHE/dash.png" ]; then
       fetch_dashboard && LAST_FETCH=$(date +%s)
+      gui_restore
       # Klokka kan ha blitt stilt; planlegg på nytt.
       sod=$(now_sod); plan $(( sod + 20 )); now=$(date +%s); target=$(( now + NEXT - sod ))
     fi
